@@ -79,6 +79,11 @@ input,select{
 input:focus,select:focus{
  border-color:#c69b5c;
 }
+.slot-hint{
+ margin-top:6px;
+ font-size:12px;
+ color:#aaa;
+}
 button{
  width:100%;
  margin-top:25px;
@@ -149,7 +154,7 @@ footer{
 <input id="nameInput" name="name" placeholder="Нэрээ бичнэ үү" required>
 
 <label for="phoneInput">Утасны дугаар</label>
-<input id="phoneInput" name="phone" type="tel" placeholder="Жишээ: 99112233" maxlength="8" required>
+<input id="phoneInput" name="phone" type="tel" placeholder="Жишээ: 99112233" maxlength="12" required>
 
 <label for="serviceSelect">Үйлчилгээ</label>
 <select id="serviceSelect" name="service">
@@ -162,18 +167,8 @@ footer{
 <input id="dateInput" type="date" name="date" required>
 
 <label for="timeSelect">Цаг</label>
-<select id="timeSelect" name="time">
-<option value="09:00">09:00</option>
-<option value="10:00">10:00</option>
-<option value="11:00">11:00</option>
-<option value="12:00">12:00</option>
-<option value="13:00">13:00</option>
-<option value="14:00">14:00</option>
-<option value="15:00">15:00</option>
-<option value="16:00">16:00</option>
-<option value="17:00">17:00</option>
-<option value="18:00">18:00</option>
-</select>
+<select id="timeSelect" name="time"></select>
+<div id="slotHint" class="slot-hint"></div>
 
 <button id="submitBtn" type="submit">ЦАГ ЗАХИАЛАХ</button>
 </form>
@@ -187,10 +182,13 @@ BARBER STUDIO © 2026
 </footer>
 
 <script>
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzRUYLU5YmvEiyndn7L52Uu908yGnU0ZR1v2S3zWS0jXAnIYUqtx9US6goQ4cJ_KQsq/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwYpvV_HeG8lTwtYUegSyfmmijqNwc08t4EJOETUJFtTh8r8WK2IU2YKfozoCZhWS4/exec";
+const TIMES = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
 
 const form = document.getElementById("bookingForm");
 const dateInput = document.getElementById("dateInput");
+const timeSelect = document.getElementById("timeSelect");
+const slotHint = document.getElementById("slotHint");
 const button = document.getElementById("submitBtn");
 const status = document.getElementById("status");
 
@@ -200,6 +198,79 @@ function getTodayStr() {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function isPastSlotForToday(dateStr, slotStr) {
+  if (dateStr !== getTodayStr()) return false;
+  const now = new Date();
+  const slotHour = Number(slotStr.split(":")[0]);
+  const currentCutoff = now.getHours() + (now.getMinutes() > 0 ? 1 : 0);
+  return slotHour < currentCutoff;
+}
+
+function renderTimeOptions(bookedTimes) {
+  const prevValue = timeSelect.value;
+  const dateStr = dateInput.value;
+  let firstAvailable = "";
+
+  timeSelect.innerHTML = TIMES.map(t => {
+    const isBooked = bookedTimes.includes(t);
+    const isPast = isPastSlotForToday(dateStr, t);
+    const disabled = isBooked || isPast;
+
+    let label = t;
+    if (isBooked) label += " (Захиалагдсан)";
+    else if (isPast) label += " (Өнгөрсөн)";
+
+    if (!disabled && !firstAvailable) {
+      firstAvailable = t;
+    }
+
+    return `<option value="${t}" ${disabled ? "disabled" : ""}>${label}</option>`;
+  }).join("");
+
+  if (prevValue) {
+    const opt = timeSelect.querySelector(`option[value="${prevValue}"]`);
+    if (opt && !opt.disabled) {
+      timeSelect.value = prevValue;
+    } else if (firstAvailable) {
+      timeSelect.value = firstAvailable;
+    }
+  } else if (firstAvailable) {
+    timeSelect.value = firstAvailable;
+  }
+
+  if (!firstAvailable) {
+    slotHint.textContent = "Энэ өдөрт боломжит цаг үлдээгүй байна.";
+    button.disabled = true;
+  } else {
+    slotHint.textContent = "Боломжит цаг (09:00–18:00) сонгоно уу.";
+    button.disabled = false;
+  }
+}
+
+async function refreshSlotsForDate() {
+  const dateStr = dateInput.value;
+  if (!dateStr) return;
+
+  slotHint.textContent = "Цагийн хуваарь шалгаж байна...";
+  renderTimeOptions([]);
+
+  try {
+    const res = await fetch(SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "bookedTimes", date: dateStr })
+    });
+    const data = await res.json();
+    if (data.success && Array.isArray(data.bookedTimes)) {
+      renderTimeOptions(data.bookedTimes);
+    } else {
+      renderTimeOptions([]);
+    }
+  } catch (err) {
+    renderTimeOptions([]);
+    slotHint.textContent = "Цаг татахад алдаа гарлаа, захиалга илгээх үед сервер дээр дахин шалгагдана.";
+  }
 }
 
 function setDefaultDate() {
@@ -221,6 +292,12 @@ function hideStatus() {
 }
 
 setDefaultDate();
+refreshSlotsForDate();
+
+dateInput.addEventListener("change", () => {
+  hideStatus();
+  refreshSlotsForDate();
+});
 
 form.addEventListener("submit", async function(e) {
   e.preventDefault();
@@ -229,10 +306,15 @@ form.addEventListener("submit", async function(e) {
   const data = Object.fromEntries(new FormData(this));
   data.action = "create";
   data.name = String(data.name || "").trim();
-  data.phone = String(data.phone || "").trim();
+  data.phone = String(data.phone || "").replace(/[^\d]/g, "").trim();
 
   if (!/^\d{8}$/.test(data.phone)) {
     showStatus("Утасны дугаар 8 оронтой тоо байх ёстой.", true);
+    return;
+  }
+
+  if (!data.time) {
+    showStatus("Боломжит цаг сонгоно уу.", true);
     return;
   }
 
@@ -250,11 +332,14 @@ form.addEventListener("submit", async function(e) {
       throw new Error(result.message || "Захиалга хийхэд алдаа гарлаа.");
     }
 
-    showStatus(`✓ ${result.message} (${data.date} · ${data.time} · ${data.service})`, false);
+    const shortCode = result.id ? ` · #${String(result.id).slice(0, 8)}` : "";
+    showStatus(`✓ ${result.message} (${data.date} · ${data.time} · ${data.service}${shortCode})`, false);
     this.reset();
     setDefaultDate();
+    await refreshSlotsForDate();
   } catch (error) {
     showStatus(error.message || "Сүлжээний алдаа гарлаа.", true);
+    await refreshSlotsForDate();
   } finally {
     button.disabled = false;
     button.textContent = "ЦАГ ЗАХИАЛАХ";
