@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="mn">
 <head>
@@ -13,6 +12,7 @@ body{
  background:#111;
  color:white;
  font-family:Arial,sans-serif;
+ line-height:1.4;
 }
 header{
  padding:30px 20px;
@@ -20,10 +20,12 @@ header{
  border-bottom:1px solid #333;
 }
 header h1{
+ margin:0 0 6px;
  letter-spacing:6px;
  font-size:30px;
 }
 header p{
+ margin:0;
  color:#b69a70;
  letter-spacing:4px;
  font-size:11px;
@@ -37,15 +39,17 @@ header p{
  align-items:center;
  justify-content:center;
  text-align:center;
+ padding:0 16px;
 }
 .hero h2{
+ margin:0;
  font-size:35px;
  letter-spacing:3px;
 }
 main{
  max-width:480px;
  margin:35px auto;
- padding:25px;
+ padding:0 16px 25px;
 }
 .card{
  background:#1d1d1d;
@@ -53,10 +57,14 @@ main{
  border:1px solid #383838;
  border-radius:12px;
 }
+.card h2{
+ margin:0 0 6px;
+}
 label{
  display:block;
  margin:17px 0 8px;
  color:#ccc;
+ font-size:14px;
 }
 input,select{
  width:100%;
@@ -66,6 +74,10 @@ input,select{
  border:1px solid #444;
  border-radius:7px;
  font-size:16px;
+ outline:none;
+}
+input:focus,select:focus{
+ border-color:#c69b5c;
 }
 button{
  width:100%;
@@ -79,14 +91,38 @@ button{
  font-size:16px;
  cursor:pointer;
 }
+button:hover:not(:disabled){
+ opacity:0.92;
+}
+button:disabled{
+ opacity:0.6;
+ cursor:not-allowed;
+}
 #status{
  margin-top:18px;
+ padding:12px;
+ border-radius:7px;
  text-align:center;
+ font-size:14px;
+ display:none;
+}
+#status.ok{
+ display:block;
+ background:#132e1e;
+ color:#7be0a2;
+ border:1px solid #245c3b;
+}
+#status.err{
+ display:block;
+ background:#331515;
+ color:#ff7777;
+ border:1px solid #692828;
 }
 footer{
  text-align:center;
  padding:30px;
  color:#888;
+ font-size:13px;
 }
 </style>
 </head>
@@ -105,41 +141,41 @@ footer{
 <main>
 <div class="card">
 <h2>Цаг захиалах</h2>
-<p style="color:#999">Өөрт тохирсон цагаа сонгоорой.</p>
+<p style="color:#999; margin:0 0 10px;">Өөрт тохирсон цагаа сонгоорой.</p>
 
 <form id="bookingForm">
 
-<label>Таны нэр</label>
-<input name="name" placeholder="Нэрээ бичнэ үү" required>
+<label for="nameInput">Таны нэр</label>
+<input id="nameInput" name="name" placeholder="Нэрээ бичнэ үү" required>
 
-<label>Утасны дугаар</label>
-<input name="phone" type="tel" placeholder="Утасны дугаар" required>
+<label for="phoneInput">Утасны дугаар</label>
+<input id="phoneInput" name="phone" type="tel" placeholder="Жишээ: 99112233" maxlength="8" required>
 
-<label>Үйлчилгээ</label>
-<select name="service">
-<option>Үс засалт</option>
-<option>Үс + сахал</option>
-<option>Сахал засалт</option>
+<label for="serviceSelect">Үйлчилгээ</label>
+<select id="serviceSelect" name="service">
+<option value="Үс засалт">Үс засалт</option>
+<option value="Үс + сахал">Үс + сахал</option>
+<option value="Сахал засалт">Сахал засалт</option>
 </select>
 
-<label>Өдөр</label>
-<input type="date" name="date" required>
+<label for="dateInput">Өдөр</label>
+<input id="dateInput" type="date" name="date" required>
 
-<label>Цаг</label>
-<select name="time">
-<option>09:00</option>
-<option>10:00</option>
-<option>11:00</option>
-<option>12:00</option>
-<option>13:00</option>
-<option>14:00</option>
-<option>15:00</option>
-<option>16:00</option>
-<option>17:00</option>
-<option>18:00</option>
+<label for="timeSelect">Цаг</label>
+<select id="timeSelect" name="time">
+<option value="09:00">09:00</option>
+<option value="10:00">10:00</option>
+<option value="11:00">11:00</option>
+<option value="12:00">12:00</option>
+<option value="13:00">13:00</option>
+<option value="14:00">14:00</option>
+<option value="15:00">15:00</option>
+<option value="16:00">16:00</option>
+<option value="17:00">17:00</option>
+<option value="18:00">18:00</option>
 </select>
 
-<button id="submitBtn">ЦАГ ЗАХИАЛАХ</button>
+<button id="submitBtn" type="submit">ЦАГ ЗАХИАЛАХ</button>
 </form>
 
 <div id="status"></div>
@@ -151,47 +187,78 @@ BARBER STUDIO © 2026
 </footer>
 
 <script>
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyiJ4VT1LIWMbrSDhntlNda8huPhb-4eZ-2__-2G1F_ztiWTf9Tfl3aAzdOMj42QVKf/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzRUYLU5YmvEiyndn7L52Uu908yGnU0ZR1v2S3zWS0jXAnIYUqtx9US6goQ4cJ_KQsq/exec";
 
-document.getElementById("bookingForm")
-.addEventListener("submit",async function(e){
+const form = document.getElementById("bookingForm");
+const dateInput = document.getElementById("dateInput");
+const button = document.getElementById("submitBtn");
+const status = document.getElementById("status");
 
-e.preventDefault();
-
-const button=document.getElementById("submitBtn");
-const status=document.getElementById("status");
-
-button.disabled=true;
-button.textContent="Түр хүлээнэ үү...";
-
-try{
-
-const data=Object.fromEntries(new FormData(this));
-
-const response=await fetch(SCRIPT_URL,{
-method:"POST",
-body:JSON.stringify(data)
-});
-
-const result=await response.json();
-
-if(!result.success) throw new Error(result.message);
-
-status.style.color="#7be0a2";
-status.textContent="✓ "+result.message;
-
-this.reset();
-
-}catch(error){
-
-status.style.color="#ff7777";
-status.textContent=error.message;
-
+function getTodayStr() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-button.disabled=false;
-button.textContent="ЦАГ ЗАХИАЛАХ";
+function setDefaultDate() {
+  const today = getTodayStr();
+  dateInput.min = today;
+  if (!dateInput.value || dateInput.value < today) {
+    dateInput.value = today;
+  }
+}
 
+function showStatus(text, isError) {
+  status.textContent = text;
+  status.className = isError ? "err" : "ok";
+}
+
+function hideStatus() {
+  status.textContent = "";
+  status.className = "";
+}
+
+setDefaultDate();
+
+form.addEventListener("submit", async function(e) {
+  e.preventDefault();
+  hideStatus();
+
+  const data = Object.fromEntries(new FormData(this));
+  data.action = "create";
+  data.name = String(data.name || "").trim();
+  data.phone = String(data.phone || "").trim();
+
+  if (!/^\d{8}$/.test(data.phone)) {
+    showStatus("Утасны дугаар 8 оронтой тоо байх ёстой.", true);
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Түр хүлээнэ үү...";
+
+  try {
+    const response = await fetch(SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+    if (!result.success) {
+      throw new Error(result.message || "Захиалга хийхэд алдаа гарлаа.");
+    }
+
+    showStatus(`✓ ${result.message} (${data.date} · ${data.time} · ${data.service})`, false);
+    this.reset();
+    setDefaultDate();
+  } catch (error) {
+    showStatus(error.message || "Сүлжээний алдаа гарлаа.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "ЦАГ ЗАХИАЛАХ";
+  }
 });
 </script>
 
