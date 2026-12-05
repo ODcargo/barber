@@ -464,7 +464,7 @@ footer{
 </footer>
 
 <script>
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx5xQmxXzMBWwoUhXrvDoejbw8VpKORVYuOISmvXSLZJRSg9Y-yF7Dhwp830AjR3M_W/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwb7yPqqp0anUl3-9Vtxgut3VcDNoaBAdFr792gEfpgljCZnck0n1Cz7bmuacrTdW21/exec";
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
 const TIMES = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
 const WEEKDAYS_MN = ["Ням", "Дав", "Мяг", "Лха", "Пүр", "Баа", "Бям"];
@@ -741,7 +741,7 @@ startCamBtn.addEventListener("click", async () => {
     await ensureFaceModels();
     stopCamera();
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     });
     videoEl.srcObject = mediaStream;
@@ -765,7 +765,7 @@ verifyFaceBtn.addEventListener("click", async () => {
     await ensureFaceModels();
     const detection = await faceapi.detectSingleFace(
       videoEl,
-      new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+      new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })
     );
 
     if (!detection || detection.score < 0.55) {
@@ -773,24 +773,31 @@ verifyFaceBtn.addEventListener("click", async () => {
     }
 
     const box = detection.box;
-    const padX = box.width * 0.2;
-    const padY = box.height * 0.25;
+    const padX = box.width * 0.25;
+    const padY = box.height * 0.3;
     const sx = Math.max(0, box.x - padX);
     const sy = Math.max(0, box.y - padY);
     const sw = Math.min(videoEl.videoWidth - sx, box.width + padX * 2);
     const sh = Math.min(videoEl.videoHeight - sy, box.height + padY * 2);
 
     const canvas = document.createElement("canvas");
-    canvas.width = 120;
-    canvas.height = 120;
+    canvas.width = 240;
+    canvas.height = 240;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, 120, 120);
+    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, 240, 240);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
-    const base64Part = dataUrl.split(",")[1] || "";
+    let quality = 0.82;
+    let dataUrl = canvas.toDataURL("image/jpeg", quality);
+    let base64Part = dataUrl.split(",")[1] || "";
 
-    if (!base64Part || base64Part.length > 160000) {
-      throw new Error("Царайны код хэт том байна. Дахин шалгана уу.");
+    while (base64Part.length > 48000 && quality > 0.45) {
+      quality = Number((quality - 0.08).toFixed(2));
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+      base64Part = dataUrl.split(",")[1] || "";
+    }
+
+    if (!base64Part || base64Part.length > 49000) {
+      throw new Error("Зургийн код хэмжээ хэтэрлээ. Дахин шалгана уу.");
     }
 
     faceBase64 = base64Part;
@@ -798,12 +805,12 @@ verifyFaceBtn.addEventListener("click", async () => {
     faceVerified = true;
 
     facePreviewImg.src = dataUrl;
-    faceCodePreview.textContent = `Base64 код: ${base64Part.slice(0, 36)}... (${base64Part.length} тэмдэгт)`;
+    faceCodePreview.textContent = `240×240 (${Math.round(quality * 100)}%) · ${base64Part.length} тэмдэгт`;
     previewRow.classList.add("show");
 
-    facePill.textContent = "Кодлогдсон ✓";
+    facePill.textContent = "Баталгаажсан ✓";
     facePill.classList.add("verified");
-    faceNote.textContent = "Царай амжилттай кодлогдож баталгаажлаа.";
+    faceNote.textContent = "Илүү тод царайны зураг кодлогдож баталгаажлаа.";
     stopCamera();
     camWrap.classList.remove("open");
     updateSubmitState();
