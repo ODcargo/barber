@@ -86,19 +86,12 @@ main{
   margin-right:4px;
 }
 .dot.green{background:#22c55e;box-shadow:0 0 8px rgba(34,197,94,0.7)}
-.dot.red{background:#ef4444;border:1px solid #f87171}
 
 .week-strip{
   display:grid;
   grid-template-columns:repeat(4, 1fr);
   gap:8px;
   margin-bottom:14px;
-}
-@media (min-width: 460px){
-  .week-strip{
-    grid-template-columns:repeat(8, 1fr);
-    gap:6px;
-  }
 }
 .day-tile{
   border-radius:12px;
@@ -107,24 +100,14 @@ main{
   cursor:pointer;
   transition:transform 0.22s cubic-bezier(0.22,1,0.36,1), border-color 0.22s, background 0.22s;
   user-select:none;
-  border:1px solid #2e2e2e;
-}
-.day-tile:active{transform:scale(0.95)}
-.day-tile.available{
+  border:1px solid rgba(34,197,94,0.55);
   background:linear-gradient(160deg, rgba(22,163,74,0.22), rgba(20,83,45,0.16));
-  border-color:rgba(34,197,94,0.55);
   color:#dcfce7;
 }
-.day-tile.full{
-  background:#1c1214;
-  border-color:rgba(239,68,68,0.4);
-  color:#fca5a5;
-}
+.day-tile:active{transform:scale(0.95)}
 .day-tile.selected{
   transform:translateY(-2px);
   box-shadow:0 0 0 2px #c69b5c, 0 8px 20px rgba(198,155,92,0.22);
-}
-.day-tile.available.selected{
   background:linear-gradient(160deg, rgba(34,197,94,0.35), rgba(22,163,74,0.2));
   border-color:#4ade80;
 }
@@ -142,6 +125,16 @@ main{
 .day-wk{font-size:11px;opacity:0.85}
 .day-num{font-size:16px;font-weight:bold;margin:2px 0}
 .day-status{font-size:10px;opacity:0.95;font-weight:bold}
+.no-days-box{
+  background:#1c1214;
+  border:1px solid rgba(239,68,68,0.4);
+  color:#fca5a5;
+  padding:12px;
+  border-radius:12px;
+  font-size:13px;
+  text-align:center;
+  margin-bottom:14px;
+}
 
 .calendar-drawer{
   background:#121212;
@@ -407,10 +400,9 @@ footer{
 <main>
   <div class="card">
     <div class="section-head">
-      <h2 class="section-title">7 хоногийн хуваарь</h2>
+      <h2 class="section-title">Боломжит өдрүүд</h2>
       <div class="legend">
-        <span><i class="dot green"></i>Сул (Захиалах боломжтой)</span>
-        <span><i class="dot red"></i>Захиалагдсан</span>
+        <span><i class="dot green"></i>Захиалах боломжтой</span>
       </div>
     </div>
 
@@ -473,7 +465,7 @@ footer{
 </footer>
 
 <script>
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwb7yPqqp0anUl3-9Vtxgut3VcDNoaBAdFr792gEfpgljCZnck0n1Cz7bmuacrTdW21/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzMDj2I2FnXoFspBzXh5yQ5CGr8OUrX7vU6_HCak1Bqsvm7Nod8IG9CB7HQ7kGoH1pw/exec";
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
 const TIMES = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
 const WEEKDAYS_MN = ["Ням", "Дав", "Мяг", "Лха", "Пүр", "Баа", "Бям"];
@@ -549,6 +541,13 @@ function getAvailableSlots(dateStr) {
   return TIMES.filter(t => !booked.includes(t) && !isPastSlotForToday(dateStr, t));
 }
 
+function getAvailableDays() {
+  if (isLoadingSlots) {
+    return daysList;
+  }
+  return daysList.filter(d => getAvailableSlots(d.iso).length > 0);
+}
+
 function updateSubmitState() {
   const hasSlot = Boolean(selectedDate && selectedTime);
   submitBtn.disabled = !(hasSlot && faceVerified && faceBase64);
@@ -589,6 +588,7 @@ async function fetchBookedForDay(dateStr) {
 
 async function loadAllWeekSlots() {
   isLoadingSlots = true;
+  renderWeekStrip();
   renderDrawer();
 
   try {
@@ -602,6 +602,7 @@ async function loadAllWeekSlots() {
         bookedByDate[d.iso] = Array.isArray(data.bookedByDate[d.iso]) ? data.bookedByDate[d.iso] : [];
       });
       isLoadingSlots = false;
+      syncSelectedDate();
       renderWeekStrip();
       renderDrawer();
       return;
@@ -611,31 +612,52 @@ async function loadAllWeekSlots() {
   for (let i = 0; i < daysList.length; i += 2) {
     const batch = daysList.slice(i, i + 2);
     await Promise.all(batch.map(d => fetchBookedForDay(d.iso)));
-    renderWeekStrip();
-    if (batch.some(d => d.iso === selectedDate)) {
-      renderDrawer();
-    }
   }
 
   isLoadingSlots = false;
+  syncSelectedDate();
   renderWeekStrip();
   renderDrawer();
 }
 
+function syncSelectedDate() {
+  const availDays = getAvailableDays();
+  if (availDays.length === 0) {
+    selectedDate = "";
+    selectedTime = "";
+    return;
+  }
+  if (!availDays.some(d => d.iso === selectedDate)) {
+    selectedDate = availDays[0].iso;
+    selectedTime = "";
+  }
+}
+
 function renderWeekStrip() {
-  weekStrip.innerHTML = daysList.map(d => {
+  const visibleDays = getAvailableDays();
+
+  if (!isLoadingSlots && visibleDays.length === 0) {
+    weekStrip.style.display = "block";
+    weekStrip.innerHTML = `<div class="no-days-box">Ойрын өдрүүдэд захиалах боломжтой сул цаг алга байна.</div>`;
+    return;
+  }
+
+  weekStrip.style.display = "grid";
+  const cols = Math.min(4, Math.max(1, visibleDays.length));
+  weekStrip.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+
+  weekStrip.innerHTML = visibleDays.map(d => {
     const freeCount = getAvailableSlots(d.iso).length;
-    const isAvailable = freeCount > 0;
     const isSelected = d.iso === selectedDate;
     return `
       <div
-        class="day-tile ${isAvailable ? "available" : "full"} ${isSelected ? "selected" : ""}"
+        class="day-tile ${isSelected ? "selected" : ""}"
         data-date="${d.iso}"
       >
         ${d.isToday ? `<div class="today-tag">TODAY</div>` : ""}
         <div class="day-wk">${d.wk}</div>
         <div class="day-num">${d.monthNum}/${d.dayNum}</div>
-        <div class="day-status">${isAvailable ? `${freeCount} сул` : "Дүүрсэн"}</div>
+        <div class="day-status">${isLoadingSlots ? "..." : `${freeCount} сул`}</div>
       </div>
     `;
   }).join("");
@@ -648,6 +670,7 @@ function renderWeekStrip() {
       renderWeekStrip();
       restartDrawerAnimation();
       await fetchBookedForDay(selectedDate);
+      syncSelectedDate();
       renderWeekStrip();
       renderDrawer();
     });
@@ -661,20 +684,31 @@ function restartDrawerAnimation() {
 }
 
 function renderDrawer() {
-  const dayObj = daysList.find(d => d.iso === selectedDate) || daysList[0];
-  if (!dayObj) return;
+  const visibleDays = getAvailableDays();
+  const dayObj = visibleDays.find(d => d.iso === selectedDate) || visibleDays[0];
 
+  if (!dayObj) {
+    drawerDateText.textContent = "Боломжит өдөр алга";
+    drawerBadge.className = "drawer-badge badge-closed";
+    drawerBadge.textContent = "Цаг дууссан";
+    timeGrid.innerHTML = "";
+    selectedTime = "";
+    updateSubmitState();
+    return;
+  }
+
+  selectedDate = dayObj.iso;
   const booked = bookedByDate[dayObj.iso] || [];
   const availableSlots = getAvailableSlots(dayObj.iso);
 
   drawerDateText.textContent = `${dayObj.iso} (${dayObj.wk})${dayObj.isToday ? " · TODAY" : ""}`;
 
-  if (isLoadingSlots && !bookedByDate[dayObj.iso]) {
+  if (isLoadingSlots) {
     drawerBadge.className = "drawer-badge badge-loading";
     drawerBadge.textContent = "Цаг шалгаж байна...";
   } else if (availableSlots.length > 0) {
     drawerBadge.className = "drawer-badge badge-open";
-    drawerBadge.textContent = `${availableSlots.length} цаг захиалах боломжтой`;
+    drawerBadge.textContent = `${availableSlots.length} цаг сул`;
     if (!availableSlots.includes(selectedTime)) {
       selectedTime = availableSlots[0];
     }
@@ -691,7 +725,7 @@ function renderDrawer() {
     const active = !disabled && t === selectedTime;
 
     let cls = "slot-btn free";
-    let sub = "Захиалах боломжтой";
+    let sub = "Сул";
 
     if (isBooked) {
       cls = "slot-btn booked";
@@ -827,7 +861,7 @@ verifyFaceBtn.addEventListener("click", async () => {
       base64Part = dataUrl.split(",")[1] || "";
     }
 
-    if (!base64Part || base64Part.length > 49000) {
+    if (!base64Part || base64Part.length > 49500) {
       throw new Error("Зургийн код хэмжээ хэтэрлээ. Дахин шалгана уу.");
     }
 
@@ -841,7 +875,7 @@ verifyFaceBtn.addEventListener("click", async () => {
 
     facePill.textContent = "Баталгаажсан ✓";
     facePill.classList.add("verified");
-    faceNote.textContent = "Илүү тод царайны зураг кодлогдож баталгаажлаа.";
+    faceNote.textContent = "Царай амжилттай кодлогдож баталгаажлаа.";
     stopCamera();
     camWrap.classList.remove("open");
     updateSubmitState();
@@ -949,11 +983,13 @@ bookingForm.addEventListener("submit", async (e) => {
     resetFaceState("Шинэ захиалга өгөх бол дахин нүүр баталгаажуулна уу.");
 
     await fetchBookedForDay(selectedDate);
+    syncSelectedDate();
     renderWeekStrip();
     renderDrawer();
   } catch (err) {
     showStatus(err.message || "Сүлжээний алдаа гарлаа.", true);
     await fetchBookedForDay(selectedDate);
+    syncSelectedDate();
     renderWeekStrip();
     renderDrawer();
   } finally {
